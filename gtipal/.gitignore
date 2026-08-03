@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+backend/app/data/uploads/*
+!backend/app/data/uploads/.gitkeep
+backend/app/data/vectorstore/*
+!backend/app/data/vectorstore/.gitkeep
+node_modules/
+.DS_Store

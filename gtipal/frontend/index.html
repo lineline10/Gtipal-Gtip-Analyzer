@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gtipal — Gümrük Asistanı</title>
+<style>
+  :root {
+    --primary: #1a4d8f;
+    --primary-dark: #0f335e;
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --text: #1c2330;
+    --muted: #64748b;
+    --warn-bg: #fff7ed;
+    --warn-border: #fdba74;
+    --ok-bg: #f0fdf4;
+    --ok-border: #86efac;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 24px;
+  }
+  .container { max-width: 720px; margin: 0 auto; }
+  h1 { color: var(--primary-dark); font-size: 1.6rem; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); margin-bottom: 24px; }
+  .card {
+    background: var(--card);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .card h2 { font-size: 1.05rem; margin-top: 0; color: var(--primary-dark); }
+  label { display: block; font-size: 0.9rem; margin: 10px 0 4px; color: var(--muted); }
+  input[type="text"], input[type="number"], select, textarea {
+    width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px;
+    font-size: 0.95rem;
+  }
+  input[type="file"] { margin-top: 6px; }
+  button {
+    background: var(--primary); color: white; border: none; padding: 10px 18px;
+    border-radius: 8px; font-size: 0.95rem; cursor: pointer; margin-top: 12px;
+  }
+  button:hover { background: var(--primary-dark); }
+  button:disabled { background: #94a3b8; cursor: not-allowed; }
+  .result { margin-top: 14px; padding: 14px; border-radius: 8px; white-space: pre-wrap; font-size: 0.92rem; }
+  .result.grounded { background: var(--ok-bg); border: 1px solid var(--ok-border); }
+  .result.ungrounded { background: var(--warn-bg); border: 1px solid var(--warn-border); }
+  .sources { margin-top: 10px; font-size: 0.82rem; color: var(--muted); }
+  .source-item { padding: 6px 0; border-top: 1px dashed #e2e8f0; }
+  .badge {
+    display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px;
+    background: var(--primary); color: white; margin-left: 6px;
+  }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🌍 Gtipal</h1>
+  <p class="subtitle">TR-EU / EU-TR gümrük ve dış ticaret asistanı</p>
+
+  <!-- 1. Fotoğraf yükleme -->
+  <div class="card">
+    <h2>1. Ürün Fotoğrafı</h2>
+    <label>Fotoğraflar (birden fazla açı seçebilirsiniz)</label>
+    <input type="file" id="productImages" accept="image/*" multiple />
+    <label>Ek not (opsiyonel)</label>
+    <input type="text" id="imageHint" placeholder="Örn: metal parça, mutfak eşyası..." />
+    <button id="uploadBtn">Fotoğrafları Analiz Et</button>
+    <div id="uploadResult"></div>
+  </div>
+
+  <!-- 2. Yön seçimi -->
+  <div class="card">
+    <h2>2. Gümrük Yönü</h2>
+    <select id="direction">
+      <option value="TR-EU">Türkiye → Avrupa Birliği</option>
+      <option value="EU-TR">Avrupa Birliği → Türkiye</option>
+    </select>
+  </div>
+
+  <!-- 3. RAG sorgu -->
+  <div class="card">
+    <h2>3. Tarife / Mevzuat Sorgusu</h2>
+    <label>Sorunuz</label>
+    <textarea id="ragQuery" rows="3" placeholder="Örn: Bu ürün için gerekli gümrük vergisi oranı nedir?"></textarea>
+    <button id="ragBtn">Sorgula</button>
+    <div id="ragResult"></div>
+  </div>
+
+  <!-- 4. Döviz çevirici -->
+  <div class="card">
+    <h2>4. Döviz Çevirici</h2>
+    <div class="row">
+      <div>
+        <label>Miktar</label>
+        <input type="number" id="amount" value="100" />
+      </div>
+      <div>
+        <label>Kaynak</label>
+        <input type="text" id="fromCur" value="EUR" maxlength="3" />
+      </div>
+      <div>
+        <label>Hedef</label>
+        <input type="text" id="toCur" value="TRY" maxlength="3" />
+      </div>
+    </div>
+    <button id="convertBtn">Çevir</button>
+    <div id="convertResult"></div>
+  </div>
+
+  <!-- 5. Danışmanlık / fuar / lojistik yönlendirme -->
+  <div class="card">
+    <h2>5. Müşavir, Fuar ve Lojistik Yönlendirme</h2>
+    <button id="consultantBtn">Gümrük Müşaviri Bul</button>
+    <div id="consultantResult"></div>
+  </div>
+</div>
+
+<script>
+const API_BASE = window.location.origin.replace(/:\d+$/, ':8000');
+const sessionId = 'sess_' + Math.random().toString(36).slice(2);
+
+function renderResult(el, text, cls) {
+  el.innerHTML = `<div class="result ${cls || ''}">${text}</div>`;
+}
+
+document.getElementById('uploadBtn').onclick = async () => {
+  const files = document.getElementById('productImages').files;
+  const hint = document.getElementById('imageHint').value;
+  const resultEl = document.getElementById('uploadResult');
+  if (!files.length) { renderResult(resultEl, 'Lütfen en az bir fotoğraf seçin.', 'ungrounded'); return; }
+
+  const form = new FormData();
+  form.append('session_id', sessionId);
+  form.append('hint', hint);
+  for (const f of files) form.append('files', f);
+
+  renderResult(resultEl, 'Analiz ediliyor...', '');
+  try {
+    const res = await fetch(`${API_BASE}/upload/product-images`, { method: 'POST', body: form });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Hata');
+    renderResult(resultEl, data.product_description, 'grounded');
+  } catch (e) {
+    renderResult(resultEl, 'Hata: ' + e.message, 'ungrounded');
+  }
+};
+
+document.getElementById('ragBtn').onclick = async () => {
+  const query = document.getElementById('ragQuery').value.trim();
+  const direction = document.getElementById('direction').value;
+  const resultEl = document.getElementById('ragResult');
+  if (!query) { renderResult(resultEl, 'Lütfen bir soru yazın.', 'ungrounded'); return; }
+
+  renderResult(resultEl, 'Sorgulanıyor...', '');
+  try {
+    const res = await fetch(`${API_BASE}/rag/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, direction }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Hata');
+
+    let html = data.answer;
+    if (data.grounded && data.sources.length) {
+      html += '<div class="sources"><strong>Kaynaklar:</strong>';
+      for (const s of data.sources) {
+        html += `<div class="source-item">📄 ${s.doc_title} ${s.page ? '(s.' + s.page + ')' : ''} <span class="badge">${(s.similarity*100).toFixed(0)}%</span></div>`;
+      }
+      html += '</div>';
+    }
+    renderResult(resultEl, html, data.grounded ? 'grounded' : 'ungrounded');
+  } catch (e) {
+    renderResult(resultEl, 'Hata: ' + e.message, 'ungrounded');
+  }
+};
+
+document.getElementById('convertBtn').onclick = async () => {
+  const amount = parseFloat(document.getElementById('amount').value);
+  const from_currency = document.getElementById('fromCur').value.toUpperCase();
+  const to_currency = document.getElementById('toCur').value.toUpperCase();
+  const resultEl = document.getElementById('convertResult');
+
+  renderResult(resultEl, 'Kur alınıyor...', '');
+  try {
+    const res = await fetch(`${API_BASE}/currency/convert`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount, from_currency, to_currency }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Hata');
+    renderResult(resultEl, `${data.amount} ${data.from_currency} = ${data.converted_amount.toFixed(2)} ${data.to_currency}\n(Kur: ${data.rate})`, 'grounded');
+  } catch (e) {
+    renderResult(resultEl, 'Hata: ' + e.message, 'ungrounded');
+  }
+};
+
+document.getElementById('consultantBtn').onclick = async () => {
+  const resultEl = document.getElementById('consultantResult');
+  renderResult(resultEl, 'Aranıyor...', '');
+  try {
+    const res = await fetch(`${API_BASE}/directory/consultants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const data = await res.json();
+    renderResult(resultEl, data.message, 'ungrounded');
+  } catch (e) {
+    renderResult(resultEl, 'Hata: ' + e.message, 'ungrounded');
+  }
+};
+</script>
+</body>
+</html>
